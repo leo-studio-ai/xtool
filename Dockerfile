@@ -5,7 +5,9 @@ ARG SWIFT_VERSION=6.4.0
 
 FROM swift:${SWIFT_VERSION}-jammy AS build-base
 
-RUN apt-get update \
+# apt over https: some networks block plain http to the Ubuntu mirrors
+RUN sed -i 's|http://|https://|g' /etc/apt/sources.list \
+    && apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     ca-certificates \
     build-essential \
