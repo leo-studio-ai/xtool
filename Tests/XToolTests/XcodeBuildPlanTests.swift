@@ -142,6 +142,11 @@ private func plan(_ arguments: [String], environment: [String: String] = [:]) as
     #expect(manifest.contains("platforms: [.macOS(\"15.0\")]"))
     let dependencyInfo = "/dd/Build/Intermediates.noindex/Fixture.build/Debug/App.build/My App_dependency_info.dat"
     #expect(manifest.contains("\"-dependency_info\", \"-Xlinker\", \"\(dependencyInfo)\""))
+    var mixed = try #require(targets.last)
+    mixed.cSources = [xcodeProjectFixture.appendingPathComponent("Sources/Helper.c")]
+    let mixedManifest = XcodeBuildPackage(plan: plan, productPackages: [:]).manifest(targets: [mixed])
+    #expect(mixedManifest.contains("name: \"My_App_C\""))
+    #expect(mixedManifest.contains("dependencies: [\"My_App_C\"]"))
     #expect(XcodeBuildPackage.linkPath(for: URL(fileURLWithPath: "/a/b/c.swift"), projectDirectory: URL(fileURLWithPath: "/a/p"))
         == "__/b/c.swift")
 }

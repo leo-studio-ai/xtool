@@ -8,7 +8,8 @@ import XUtils
 /// are links to the files of the target's Sources phase. An executable product links a stub
 /// executable target that depends on it and carries the linker settings, so that `@main`
 /// keeps working without SwiftPM's renamed entry point. A `main.swift` target is itself the
-/// executable target. Dynamic libraries become dynamic library products.
+/// executable target. Dynamic libraries become dynamic library products. SwiftPM targets have
+/// one language, so the C-family sources of a mixed target form a `<module>_C` target beside it.
 struct XcodeBuildPackage {
     var plan: XcodeBuildPlan
     /// The package identity that vends each product the targets depend on.
@@ -21,6 +22,8 @@ struct XcodeBuildPackage {
         var module: String
         var language: Language
         var sources: [URL]
+        /// The C-family sources of a target that also has Swift sources.
+        var cSources: [URL] = []
         var hasMain: Bool
 
         var settings: XcodeSettings { plan.settings }
@@ -30,6 +33,7 @@ struct XcodeBuildPackage {
         var hasMainFile: Bool { sources.contains { $0.deletingPathExtension().lastPathComponent == "main" } }
         /// The file SwiftPM writes for `productName`.
         var builtFileName: String { plan.kind == .dynamicLibrary ? "lib\(module).dylib" : productName }
+        var cModule: String? { cSources.isEmpty ? nil : "\(module)_C" }
     }
 
     static let sourceExtensions: [String: Language] = [
@@ -49,18 +53,19 @@ struct XcodeBuildPackage {
                     if sourceExtensions[url.pathExtension.lowercased()] != nil { sources.append(url) }
                 }
             }
-            let languages = Set(sources.compactMap { sourceExtensions[$0.pathExtension.lowercased()] })
-            guard languages.count <= 1 else {
-                throw StringError("xcodebuild: error: Target '\(target.name)' mixes Swift and C-family sources, "
-                                  + "which xtool xcodebuild does not support yet")
-            }
-            let language = languages.first ?? .swift
-            let hasMain = language == .c || sources.contains { url in
+            let swiftSources = sources.filter { sourceExtensions[$0.pathExtension.lowercased()] == .swift }
+            let cSources = sources.filter { sourceExtensions[$0.pathExtension.lowercased()] == .c }
+            let language: Language = swiftSources.isEmpty && !cSources.isEmpty ? .c : .swift
+            // ponytail: a textual scan for an entry point; a parser would be exact.
+            let hasMain = swiftSources.contains { url in
                 url.lastPathComponent == "main.swift"
                     || (try? String(contentsOf: url, encoding: .utf8))?.contains("@main") == true
+            } || cSources.contains { url in
+                (try? String(contentsOf: url, encoding: .utf8))?.contains(" main(") == true
             }
+            let mixed = language == .swift && !cSources.isEmpty
             return Target(plan: target, module: settings.value("PRODUCT_MODULE_NAME"), language: language,
-                          sources: sources, hasMain: hasMain)
+                          sources: mixed ? swiftSources : sources, cSources: mixed ? cSources : [], hasMain: hasMain)
         }
     }
 
@@ -84,28 +89,22 @@ struct XcodeBuildPackage {
     // MARK: - Manifest
 
     func manifest(targets: [Target]) -> String {
-        var dependencies: [String] = []
-        for package in plan.project.packages {
-            switch package {
-            case .local(let path):
-                dependencies.append(".package(path: \(path.path.literal))")
-            case .remote(let url, let requirement):
-                let requirementCode = switch requirement {
-                case .upToNextMajor(let version): "from: \(version.literal)"
-                case .upToNextMinor(let version): ".upToNextMinor(from: \(version.literal))"
-                case .range(let from, let to): "\(from.literal)..<\(to.literal)"
-                case .exact(let version): "exact: \(version.literal)"
-                case .branch(let branch): "branch: \(branch.literal)"
-                case .revision(let revision): "revision: \(revision.literal)"
-                }
-                dependencies.append(".package(url: \(url.literal), \(requirementCode))")
-            }
-        }
+        let dependencies = plan.project.packages.map(Self.dependencyCode)
         var products: [String] = []
         var packageTargets: [String] = []
         for target in targets {
-            let packageDependencies = target.plan.description.packageProducts.compactMap { product in
+            var packageDependencies = target.plan.description.packageProducts.compactMap { product in
                 productPackages[product.name].map { ".product(name: \(product.name.literal), package: \($0.literal))" }
+            }
+            if let cModule = target.cModule {
+                packageDependencies.append(cModule.literal)
+                packageTargets.append("""
+                .target(
+                    name: \(cModule.literal),
+                    path: \("Sources/\(cModule)".literal),
+                    cSettings: [\(cSettings(target, sources: target.cSources).joined(separator: ", "))]
+                )
+                """)
             }
             let linker = "linkerSettings: [.unsafeFlags(\(linkerFlags(target).literal))]"
             if target.plan.kind == .dynamicLibrary {
@@ -151,6 +150,23 @@ struct XcodeBuildPackage {
         """
     }
 
+    private static func dependencyCode(_ package: XcodeProjectDescription.PackageReference) -> String {
+        switch package {
+        case .local(let path):
+            return ".package(path: \(path.path.literal))"
+        case .remote(let url, let requirement):
+            let requirementCode = switch requirement {
+            case .upToNextMajor(let version): "from: \(version.literal)"
+            case .upToNextMinor(let version): ".upToNextMinor(from: \(version.literal))"
+            case .range(let from, let to): "\(from.literal)..<\(to.literal)"
+            case .exact(let version): "exact: \(version.literal)"
+            case .branch(let branch): "branch: \(branch.literal)"
+            case .revision(let revision): "revision: \(revision.literal)"
+            }
+            return ".package(url: \(url.literal), \(requirementCode))"
+        }
+    }
+
     private func targetCode(_ target: Target, kind: String, dependencies: [String], extra: [String]) -> String {
         var arguments = [
             "name: \(target.module.literal)",
@@ -159,7 +175,7 @@ struct XcodeBuildPackage {
         ]
         switch target.language {
         case .swift: arguments.append("swiftSettings: [\(swiftSettings(target).joined(separator: ", "))]")
-        case .c: arguments.append("cSettings: [\(cSettings(target).joined(separator: ", "))]")
+        case .c: arguments.append("cSettings: [\(cSettings(target, sources: target.sources).joined(separator: ", "))]")
         }
         arguments += extra
         return ".\(kind)(\n" + arguments.joined(separator: ",\n").indented(4) + "\n)"
@@ -215,7 +231,7 @@ struct XcodeBuildPackage {
         return known[setting] ?? setting
     }
 
-    func cSettings(_ target: Target) -> [String] {
+    func cSettings(_ target: Target, sources: [URL]) -> [String] {
         let settings = target.settings
         var result = settings.list("GCC_PREPROCESSOR_DEFINITIONS").map { definition in
             let parts = definition.split(separator: "=", maxSplits: 1).map(String.init)
@@ -224,7 +240,7 @@ struct XcodeBuildPackage {
         var flags = settings.list("OTHER_CFLAGS")
         flags += (settings.list("HEADER_SEARCH_PATHS") + settings.list("USER_HEADER_SEARCH_PATHS")).map { "-I\($0)" }
         // Sources are links; quoted includes still resolve next to the original files.
-        flags += Set(target.sources.map { $0.deletingLastPathComponent().path }).sorted().map { "-I\($0)" }
+        flags += Set(sources.map { $0.deletingLastPathComponent().path }).sorted().map { "-I\($0)" }
         if settings.bool("GCC_SYMBOLS_PRIVATE_EXTERN") { flags.append("-fvisibility=hidden") }
         if case let standard = settings.value("GCC_C_LANGUAGE_STANDARD"), !standard.isEmpty, standard != "compiler-default" {
             flags.append("-std=\(standard)")
@@ -318,7 +334,7 @@ struct XcodeBuildPackage {
         try manager.createDirectory(at: directory, withIntermediateDirectories: true)
         try Data(manifest(targets: targets).utf8).writeIfChanged(to: directory.appendingPathComponent("Package.swift"))
         for (folder, entries) in [
-            ("Sources", targets.map(\.module)),
+            ("Sources", targets.flatMap { [$0.module] + ($0.cModule.map { [$0] } ?? []) }),
             ("Stubs", targets.filter { !$0.hasMainFile && $0.plan.kind != .dynamicLibrary }.map(\.module)),
         ] {
             let root = directory.appendingPathComponent(folder, isDirectory: true)
@@ -332,6 +348,17 @@ struct XcodeBuildPackage {
                 wanted[Self.linkPath(for: source, projectDirectory: plan.project.projectDirectory)] = source
             }
             try syncLinks(in: root, to: wanted)
+            if let cModule = target.cModule {
+                let links = Dictionary(uniqueKeysWithValues: target.cSources.map {
+                    (Self.linkPath(for: $0, projectDirectory: plan.project.projectDirectory), $0)
+                })
+                try syncLinks(in: directory.appendingPathComponent("Sources/\(cModule)", isDirectory: true), to: links)
+            }
+            // SwiftPM rejects a C-family library target without a public headers directory.
+            for module in [target.language == .c && !target.hasMainFile ? target.module : nil, target.cModule].compactMap({ $0 }) {
+                try manager.createDirectory(at: directory.appendingPathComponent("Sources/\(module)/include"),
+                                            withIntermediateDirectories: true)
+            }
             if !target.hasMainFile && target.plan.kind != .dynamicLibrary {
                 let stub = directory.appendingPathComponent("Stubs/\(target.module)", isDirectory: true)
                 try manager.createDirectory(at: stub, withIntermediateDirectories: true)
