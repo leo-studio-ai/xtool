@@ -168,6 +168,7 @@ let package = Package(
                 "PackLib",
                 .product(name: "Crypto", package: "swift-crypto"),
                 .product(name: "X509", package: "swift-certificates"),
+                "XcodeProjects",
             ],
             swiftSettings: swiftSettings,
         ),
