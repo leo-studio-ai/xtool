@@ -19,8 +19,6 @@ struct XcodeBuildCommand: AsyncParsableCommand {
     var arguments: [String] = []
 
     func run() async throws {
-        // Keep this process's lines in order with the output of the tools it runs.
-        setvbuf(stdout, nil, _IOLBF, 0)
         let options: XcodeBuildOptions
         do {
             options = try XcodeBuildOptions(arguments: arguments)

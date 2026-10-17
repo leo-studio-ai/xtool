@@ -499,7 +499,8 @@ public struct XcodeBuildDriver: Sendable {
         let digest = SHA256.hash(data: Data((name + script.script).utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
         let file = temp.appendingPathComponent("Script-\(digest).sh")
         try Data(script.script.utf8).writeIfChanged(to: file)
-        print("PhaseScriptExecution \(name) (in target '\(target.plan.name)')")
+        // Unbuffered, so the line precedes the script's own output.
+        FileHandle.standardOutput.write(Data("PhaseScriptExecution \(name) (in target '\(target.plan.name)')\n".utf8))
         let updates = Dictionary(uniqueKeysWithValues: environment.compactMap { key, value in
             Environment.Key(rawValue: key).map { ($0, Optional(value)) }
         })
