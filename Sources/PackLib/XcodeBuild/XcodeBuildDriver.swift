@@ -31,7 +31,7 @@ public struct XcodeBuildDriver: Sendable {
     /// Package checkouts live where Xcode keeps them: `-clonedSourcePackagesDirPath`, else
     /// `<derived data>/SourcePackages`, in the same layout.
     var sourcePackagesDirectory: URL {
-        options.clonedSourcePackagesDirPath.map { URL(fileURLWithPath: $0).standardizedFileURL }
+        options.clonedSourcePackagesDirPath.map { XcodeBuildPlan.canonical(URL(fileURLWithPath: $0)) }
             ?? plan.derivedData.appendingPathComponent("SourcePackages", isDirectory: true)
     }
 

@@ -221,9 +221,9 @@ extension XcodeBuildPlan {
             try projectLevels(project: project, target: $0, configuration: configuration)
         } ?? []
         let (platform, arch) = try platform(options: options, targetSDK: XcodeSettings(levels: mainLevels).value("SDKROOT"))
-        let derivedData = options.derivedDataPath.map {
-            URL(fileURLWithPath: $0, relativeTo: inputs.workingDirectory).standardizedFileURL
-        } ?? inputs.defaultDerivedDataRoot.appendingPathComponent(derivedDataName(project: project.path), isDirectory: true)
+        let derivedData = canonical(options.derivedDataPath.map {
+            URL(fileURLWithPath: $0, relativeTo: inputs.workingDirectory)
+        } ?? inputs.defaultDerivedDataRoot.appendingPathComponent(derivedDataName(project: project.path), isDirectory: true))
         var plan = XcodeBuildPlan(
             project: project, configuration: configuration, platform: platform,
             architecture: arch ?? hostArchitecture, derivedData: derivedData,
@@ -308,6 +308,24 @@ extension XcodeBuildPlan {
             "EFFECTIVE_PLATFORM_NAME": platform.effectivePlatformName,
             "ARCHS": architecture,
         ])
+    }
+
+    /// The path with symlinks resolved as far as it exists. The compilers resolve them as well, and a
+    /// directory reached under two spellings (`/tmp` and `/private/tmp`) breaks their module caches.
+    static func canonical(_ url: URL) -> URL {
+        var base = url.standardizedFileURL
+        var rest: [String] = []
+        while base.path != "/" {
+            if let resolved = realpath(base.path, nil) {
+                defer { free(resolved) }
+                return rest.reversed().reduce(URL(fileURLWithPath: String(cString: resolved), isDirectory: true)) {
+                    $0.appendingPathComponent($1)
+                }
+            }
+            rest.append(base.lastPathComponent)
+            base.deleteLastPathComponent()
+        }
+        return url.standardizedFileURL
     }
 
     /// The settings Xcode's platform and product type specifications provide, for the keys the build uses.

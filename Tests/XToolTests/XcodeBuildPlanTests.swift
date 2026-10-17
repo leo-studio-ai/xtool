@@ -157,3 +157,15 @@ private func plan(_ arguments: [String], environment: [String: String] = [:]) as
     #expect(recorded)
     #expect(files.map(\.lastPathComponent) == ["a.swift.swiftconstvalues", "b.swift.swiftconstvalues"])
 }
+
+@Test func canonicalizesPathsThroughSymlinks() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("xtool-canonical-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let real = root.appendingPathComponent("real")
+    try FileManager.default.createDirectory(at: real, withIntermediateDirectories: true)
+    try FileManager.default.createSymbolicLink(at: root.appendingPathComponent("link"), withDestinationURL: real)
+    let resolved = try #require(realpath(root.path, nil))
+    defer { free(resolved) }
+    let canonical = XcodeBuildPlan.canonical(root.appendingPathComponent("link/missing/dd"))
+    #expect(canonical.path == String(cString: resolved) + "/real/missing/dd")
+}
