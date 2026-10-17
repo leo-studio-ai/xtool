@@ -23,6 +23,10 @@ public enum AppIntentsMetadata {
     /// Value of `version` in `version.json`, as written by Xcode 26.
     static let metadataVersion = "3.0"
 
+    /// The Xcode build whose output format this reproduces; the tools version to
+    /// record when no Xcode is involved.
+    public static let formatToolsVersion = "17F113"
+
     /// Builds the `extract.actionsdata` document.
     ///
     /// - Parameters:

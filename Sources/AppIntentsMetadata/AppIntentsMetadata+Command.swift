@@ -26,18 +26,35 @@ extension AppIntentsMetadata {
             guard let value = values[flag] else { throw Error("appintentsmetadataprocessor: missing \(flag)") }
             return value
         }
-        func listedFiles(_ flag: String) throws -> [Data] {
+        func listedFiles(_ flag: String) throws -> [URL] {
             guard let list = values[flag] else { return [] }
             return try String(contentsOfFile: list, encoding: .utf8)
                 .split(whereSeparator: \.isNewline)
-                .map { try Data(contentsOf: URL(fileURLWithPath: String($0))) }
+                .map { URL(fileURLWithPath: String($0)) }
         }
 
-        let toolsVersion = try required("--xcode-version")
-        let output = URL(fileURLWithPath: try required("--output")).appendingPathComponent("Metadata.appintents")
+        return try process(
+            constValueFiles: try listedFiles("--swift-const-vals-list"),
+            staticMetadataFiles: try listedFiles("--static-metadata-file-list"),
+            toolsVersion: try required("--xcode-version"),
+            outputDirectory: URL(fileURLWithPath: try required("--output"))
+        )
+    }
+
+    /// Writes `Metadata.appintents` into `outputDirectory` from the given files.
+    ///
+    /// - Returns: whether metadata was written.
+    @discardableResult
+    public static func process(
+        constValueFiles: [URL],
+        staticMetadataFiles: [URL],
+        toolsVersion: String = formatToolsVersion,
+        outputDirectory: URL
+    ) throws -> Bool {
+        let output = outputDirectory.appendingPathComponent("Metadata.appintents")
         guard let metadata = try extract(
-            constValues: try listedFiles("--swift-const-vals-list"),
-            staticMetadata: try listedFiles("--static-metadata-file-list"),
+            constValues: try constValueFiles.map { try Data(contentsOf: $0) },
+            staticMetadata: try staticMetadataFiles.map { try Data(contentsOf: $0) },
             toolsVersion: toolsVersion
         ) else { return false }
 
