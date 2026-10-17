@@ -182,6 +182,7 @@ let package = Package(
                 .product(name: "SwiftyMobileDevice", package: "SwiftyMobileDevice"),
                 "XKit",
                 "PackLib",
+                "XcodeProjects",
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
                 .product(name: "SystemPackage", package: "swift-system"),
                 .product(name: "NIOPosix", package: "swift-nio"),

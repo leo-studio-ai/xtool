@@ -1,0 +1,4 @@
+#!/bin/sh
+# Put this directory first in PATH to build with xtool wherever xcodebuild is invoked.
+# XTOOL names the xtool executable when it is not on PATH.
+exec "${XTOOL:-xtool}" xcodebuild "$@"
