@@ -1,0 +1,77 @@
+import Dependencies
+import Foundation
+import Testing
+@testable import PackLib
+import XcodeProjects
+
+private func plan(_ arguments: [String], environment: [String: String] = [:]) async throws -> XcodeBuildPlan {
+    let options = try XcodeBuildOptions(arguments: arguments + ["-derivedDataPath", "/dd"])
+    var tools = XcodeBuildTools.unavailable
+    tools.sdk = { platform in SDKDescription(path: URL(fileURLWithPath: "/sdks/\(platform.sdkName).sdk"), version: "26.5") }
+    // Assigned whole: reading an unset dependency here crashes in IssueReporting's Swift Testing lookup.
+    return try await withDependencies { [tools] in
+        $0.xcodeBuildTools = tools
+    } operation: {
+        try await XcodeBuildPlan.make(.init(
+            options: options, workingDirectory: xcodeProjectFixture, environment: environment,
+            defaultDerivedDataRoot: URL(fileURLWithPath: "/unused")
+        ))
+    }
+}
+
+@Test func plansTheFixtureSchemeForMacOS() async throws {
+    let plan = try await plan(["-scheme", "App", "CODE_SIGNING_ALLOWED=NO"], environment: ["HOME": "/home/me"])
+    #expect(plan.configuration == "Debug")
+    #expect(plan.platform == .macOS)
+    #expect(plan.targets.map(\.name) == ["Service", "App"])
+    #expect(plan.deploymentTarget == "15.0")
+    #expect(plan.builtProductsDirectory.path == "/dd/Build/Products/Debug")
+
+    let app = try #require(plan.targets.last).settings
+    #expect(app.value("FULL_PRODUCT_NAME") == "My App.app")
+    #expect(app.value("EXECUTABLE_PATH") == "My App.app/Contents/MacOS/My App")
+    #expect(app.value("UNLOCALIZED_RESOURCES_FOLDER_PATH") == "My App.app/Contents/Resources")
+    #expect(app.value("PRODUCT_MODULE_NAME") == "My_App")
+    #expect(app.value("TARGET_BUILD_DIR") == "/dd/Build/Products/Debug")
+    #expect(app.value("DERIVED_FILE_DIR") == "/dd/Build/Intermediates.noindex/Fixture.build/Debug/App.build/DerivedSources")
+    #expect(app.value("SDKROOT") == "/sdks/macosx.sdk")
+    #expect(app.value("SDK_NAME") == "macosx26.5")
+    #expect(app.value("BASE_SETTING") == "base")
+    #expect(app.value("SWIFT_ACTIVE_COMPILATION_CONDITIONS") == "DEBUG")
+    #expect(app.value("CODE_SIGNING_ALLOWED") == "NO")
+    #expect(app.value("HOME") == "/home/me")
+    #expect(app.list("OTHER_LDFLAGS").last == "-lz")
+
+    let service = try #require(plan.targets.first).settings
+    #expect(service.value("FULL_PRODUCT_NAME") == "Service.xpc")
+    #expect(service.value("EXECUTABLE_PATH") == "Service.xpc/Contents/MacOS/service-bin")
+    #expect(service.value("PRODUCT_BUNDLE_PACKAGE_TYPE") == "XPC!")
+}
+
+@Test func plansShallowBundlesForTheSimulator() async throws {
+    let plan = try await plan([
+        "-scheme", "App", "-configuration", "Release", "-destination", "generic/platform=iOS Simulator",
+    ])
+    #expect(plan.platform == .iOSSimulator)
+    #expect(plan.builtProductsDirectory.path == "/dd/Build/Products/Release-iphonesimulator")
+    let app = try #require(plan.targets.last).settings
+    #expect(app.value("EXECUTABLE_PATH") == "My App.app/My App")
+    #expect(app.value("INFOPLIST_PATH") == "My App.app/Info.plist")
+    #expect(app.value("TARGET_TEMP_DIR") == "/dd/Build/Intermediates.noindex/Fixture.build/Release-iphonesimulator/App.build")
+    #expect(app.value("BASE_SETTING").isEmpty)
+}
+
+/// The expected name was computed with Xcode's algorithm and matches Xcode's DerivedData folders.
+@Test func namesDerivedDataLikeXcode() {
+    let project = URL(fileURLWithPath: "/tmp/Example/App.xcodeproj")
+    #expect(XcodeBuildPlan.derivedDataName(project: project) == "App-cduuxphimmglbtdpizuzfsiiubsn")
+}
+
+@Test func namesDynamicLibraries() async throws {
+    let plan = try await plan(["-target", "Service", "-sdk", "macosx"])
+    #expect(plan.targets.map(\.name) == ["Service"])
+    let settings = XcodeSettings(levels: [plan.defaults(target: "Preload", kind: .dynamicLibrary)])
+    #expect(settings.value("EXECUTABLE_NAME") == "Preload.dylib")
+    #expect(settings.value("FULL_PRODUCT_NAME") == "Preload.dylib")
+    #expect(settings.value("LD_DYLIB_INSTALL_NAME") == "/usr/local/lib/Preload.dylib")
+}
