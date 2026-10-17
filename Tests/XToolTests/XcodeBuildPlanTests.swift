@@ -194,3 +194,24 @@ private func plan(_ arguments: [String], environment: [String: String] = [:]) as
     """
     #expect(XcodeBuildDriver.modules(linking: objects, binDirectory: bin) == ["Sharing", "Preload"])
 }
+
+@Test func compilesAssetCatalogsWithAssetKit() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("xtool-assets-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let color = root.appendingPathComponent("Assets.xcassets/Accent.colorset")
+    try FileManager.default.createDirectory(at: color, withIntermediateDirectories: true)
+    try Data(#"{"info":{"author":"xcode","version":1}}"#.utf8)
+        .write(to: root.appendingPathComponent("Assets.xcassets/Contents.json"))
+    try Data(#"""
+    {"colors":[{"color":{"color-space":"srgb","components":{"alpha":"1.000","blue":"0.5","green":"0.5","red":"0.5"}},
+    "idiom":"universal"}],"info":{"author":"xcode","version":1}}
+    """#.utf8).write(to: color.appendingPathComponent("Contents.json"))
+    let output = root.appendingPathComponent("Resources")
+    let partial = try await XcodeBuildTools.compileAssetCatalogsWithAssetKit(AssetCatalogRequest(
+        catalogs: [root.appendingPathComponent("Assets.xcassets")], platform: .macOS, deploymentTarget: "15.0",
+        appIconName: nil, accentColorName: nil, targetDevices: ["mac"], developmentRegion: "en", outputDirectory: output
+    ))
+    #expect(FileManager.default.fileExists(atPath: output.appendingPathComponent("Assets.car").path))
+    let info = try #require(try PropertyListSerialization.propertyList(from: partial, format: nil) as? [String: Any])
+    #expect(info.isEmpty)
+}

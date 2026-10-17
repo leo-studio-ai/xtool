@@ -1,3 +1,4 @@
+import AssetKit
 import Foundation
 import Dependencies
 import XUtils
@@ -152,9 +153,33 @@ extension XcodeBuildTools: DependencyKey {
 
     public static let testValue = unavailable
 
-    /// Every tool fails with a message naming it; hosts override the tools they provide.
+    /// Compiles with AssetKit, which runs on any host but takes one catalog with at most one app icon set.
+    public static func compileAssetCatalogsWithAssetKit(_ request: AssetCatalogRequest) async throws -> Data {
+        guard request.catalogs.count == 1, let catalog = request.catalogs.first else {
+            throw StringError("xcodebuild: error: without actool, a target can have one asset catalog; found "
+                              + request.catalogs.map(\.lastPathComponent).joined(separator: ", "))
+        }
+        let compiler = XCAssetCompiler(
+            platform: request.platform == .macOS ? .macOS : .iOS, deploymentTarget: request.deploymentTarget
+        )
+        let result = try await compiler.compile(catalog: catalog)
+        try FileManager.default.createDirectory(at: request.outputDirectory, withIntermediateDirectories: true)
+        try result.carData.writeIfChanged(to: request.outputDirectory.appendingPathComponent("Assets.car"))
+        var info: [String: Any] = [:]
+        // Like actool, the icon set ships only when the target names it.
+        if let icon = result.appIconBundle, icon.primaryIconName == request.appIconName {
+            for file in icon.looseFiles {
+                try file.data.writeIfChanged(to: request.outputDirectory.appendingPathComponent(file.name))
+            }
+            info = icon.infoPlistAdditions
+        }
+        return try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
+    }
+
+    /// Every tool but asset catalog compilation (AssetKit) fails with a message naming it; hosts
+    /// override the tools they provide.
     public static let unavailable = XcodeBuildTools(
-        compileAssetCatalogs: { _ in throw StringError("Asset catalog compilation is not available on this host") },
+        compileAssetCatalogs: { request in try await compileAssetCatalogsWithAssetKit(request) },
         extractAppIntentsMetadata: { _ in throw StringError("App Intents metadata extraction is not available on this host") },
         swiftPluginFlags: { _ in [] },
         generateDSYM: { _, _ in throw StringError("dsymutil is not available on this host") },
@@ -175,6 +200,7 @@ extension XcodeBuildTools {
     /// Xcode's tools through `xcrun`, which honors `DEVELOPER_DIR`.
     static let xcode = XcodeBuildTools(
         compileAssetCatalogs: { request in
+            guard (try? await xcrun(["-f", "actool"])) != nil else { return try await compileAssetCatalogsWithAssetKit(request) }
             let partial = request.outputDirectory.deletingLastPathComponent()
                 .appendingPathComponent(".xtool-assetcatalog-\(UUID().uuidString).plist")
             defer { try? FileManager.default.removeItem(at: partial) }
