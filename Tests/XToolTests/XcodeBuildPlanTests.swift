@@ -75,3 +75,41 @@ private func plan(_ arguments: [String], environment: [String: String] = [:]) as
     #expect(settings.value("FULL_PRODUCT_NAME") == "Preload.dylib")
     #expect(settings.value("LD_DYLIB_INSTALL_NAME") == "/usr/local/lib/Preload.dylib")
 }
+
+@Test func processesInfoPlistsLikeXcode() async throws {
+    var plan = try await plan(["-scheme", "App"])
+    plan.sdk = SDKDescription(path: URL(fileURLWithPath: "/sdk"), version: "26.5", build: "25F70",
+                              xcodeVersion: "2660", xcodeBuild: "17F113", hostOSBuild: "25E253")
+    let input = FileManager.default.temporaryDirectory.appendingPathComponent("xtool-info-\(UUID().uuidString).plist")
+    defer { try? FileManager.default.removeItem(at: input) }
+    try PropertyListSerialization.data(fromPropertyList: [
+        "CFBundleExecutable": "$(EXECUTABLE_NAME)",
+        "CFBundleIdentifier": "$(PRODUCT_BUNDLE_IDENTIFIER:rfc1034identifier)",
+        "Nested": ["${PRODUCT_NAME}"],
+    ], format: .xml, options: 0).write(to: input)
+    let settings = try #require(plan.targets.last).settings.adding(.init(name: "test", values: [
+        "INFOPLIST_FILE": input.path, "PRODUCT_BUNDLE_IDENTIFIER": "org.example.My App",
+    ]))
+    let data = try XcodeBuildInfoPlist.process(settings: settings, plan: plan, additions: ["CFBundleIconName": "AppIcon"])
+    var format = PropertyListSerialization.PropertyListFormat.binary
+    let info = try #require(try PropertyListSerialization.propertyList(from: data, format: &format) as? [String: Any])
+    #expect(format == .xml)
+    #expect(info["CFBundleExecutable"] as? String == "My App")
+    #expect(info["CFBundleIdentifier"] as? String == "org.example.My-App")
+    #expect(info["Nested"] as? [String] == ["My App"])
+    #expect(info["CFBundleIconName"] as? String == "AppIcon")
+    #expect(info["LSMinimumSystemVersion"] as? String == "15.0")
+    #expect(info["DTSDKName"] as? String == "macosx26.5")
+    #expect(info["DTXcode"] as? String == "2660")
+    #expect(info["CFBundleSupportedPlatforms"] as? [String] == ["MacOSX"])
+
+    let generated = try #require(plan.targets.last).settings.adding(.init(name: "test", values: [
+        "GENERATE_INFOPLIST_FILE": "YES", "INFOPLIST_KEY_LSUIElement": "YES", "MARKETING_VERSION": "1.2",
+    ]))
+    let generatedInfo = try #require(try PropertyListSerialization.propertyList(
+        from: XcodeBuildInfoPlist.process(settings: generated, plan: plan), format: nil
+    ) as? [String: Any])
+    #expect(generatedInfo["LSUIElement"] as? Bool == true)
+    #expect(generatedInfo["CFBundleShortVersionString"] as? String == "1.2")
+    #expect(generatedInfo["CFBundlePackageType"] as? String == "APPL")
+}
