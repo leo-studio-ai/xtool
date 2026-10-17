@@ -195,6 +195,27 @@ private func plan(_ arguments: [String], environment: [String: String] = [:]) as
     #expect(XcodeBuildDriver.modules(linking: objects, binDirectory: bin) == ["Sharing", "Preload"])
 }
 
+@Test func mergesAssetCatalogsLikeActool() throws {
+    let manager = FileManager.default
+    let root = manager.temporaryDirectory.appendingPathComponent("xtool-merge-\(UUID().uuidString)")
+    defer { try? manager.removeItem(at: root) }
+    for path in ["A.xcassets/AppIcon.appiconset", "A.xcassets/Accent.colorset", "B.xcassets/Prepared.appiconset"] {
+        try manager.createDirectory(at: root.appendingPathComponent(path), withIntermediateDirectories: true)
+    }
+    for catalog in ["A", "B"] {
+        try Data(catalog.utf8).write(to: root.appendingPathComponent("\(catalog).xcassets/Contents.json"))
+    }
+    let catalogs = [root.appendingPathComponent("A.xcassets"), root.appendingPathComponent("B.xcassets")]
+    let merged = root.appendingPathComponent("Merged.xcassets")
+    try XcodeBuildTools.mergeAssetCatalogs(catalogs, appIconName: "Prepared", into: merged)
+    #expect(try manager.contentsOfDirectory(atPath: merged.path).sorted()
+        == ["Accent.colorset", "Contents.json", "Prepared.appiconset"])
+    #expect(try Data(contentsOf: merged.appendingPathComponent("Contents.json")) == Data("A".utf8))
+    #expect(throws: (any Error).self) {
+        try XcodeBuildTools.mergeAssetCatalogs(catalogs + [catalogs[0]], appIconName: nil, into: root.appendingPathComponent("Twice"))
+    }
+}
+
 @Test func compilesAssetCatalogsWithAssetKit() async throws {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent("xtool-assets-\(UUID().uuidString)")
     defer { try? FileManager.default.removeItem(at: root) }

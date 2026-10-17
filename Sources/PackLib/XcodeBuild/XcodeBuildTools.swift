@@ -153,12 +153,12 @@ extension XcodeBuildTools: DependencyKey {
 
     public static let testValue = unavailable
 
-    /// Compiles with AssetKit, which runs on any host but takes one catalog with at most one app icon set.
+    /// Compiles with AssetKit, which runs on any host. Only the app icon set the target names is compiled.
     public static func compileAssetCatalogsWithAssetKit(_ request: AssetCatalogRequest) async throws -> Data {
-        guard request.catalogs.count == 1, let catalog = request.catalogs.first else {
-            throw StringError("xcodebuild: error: without actool, a target can have one asset catalog; found "
-                              + request.catalogs.map(\.lastPathComponent).joined(separator: ", "))
-        }
+        let catalog = FileManager.default.temporaryDirectory
+            .appendingPathComponent("xtool-assets-\(UUID().uuidString)/Assets.xcassets", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: catalog.deletingLastPathComponent()) }
+        try mergeAssetCatalogs(request.catalogs, appIconName: request.appIconName, into: catalog)
         let compiler = XCAssetCompiler(
             platform: request.platform == .macOS ? .macOS : .iOS, deploymentTarget: request.deploymentTarget
         )
@@ -174,6 +174,25 @@ extension XcodeBuildTools: DependencyKey {
             info = icon.infoPlistAdditions
         }
         return try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
+    }
+
+    /// AssetKit takes one catalog. Like actool, this combines a target's catalogs into one namespace
+    /// and leaves out the app icon sets the target does not name.
+    static func mergeAssetCatalogs(_ catalogs: [URL], appIconName: String?, into destination: URL) throws {
+        let manager = FileManager.default
+        try manager.createDirectory(at: destination, withIntermediateDirectories: true)
+        for catalog in catalogs {
+            for name in try manager.contentsOfDirectory(atPath: catalog.path).sorted() {
+                if name.hasSuffix(".appiconset"), name != "\(appIconName ?? "").appiconset" { continue }
+                let target = destination.appendingPathComponent(name)
+                if name == "Contents.json", manager.fileExists(atPath: target.path) { continue }
+                guard !manager.fileExists(atPath: target.path) else {
+                    throw StringError("xcodebuild: error: '\(name)' is in more than one asset catalog: "
+                                      + catalogs.map(\.lastPathComponent).joined(separator: ", "))
+                }
+                try manager.copyItem(at: catalog.appendingPathComponent(name), to: target)
+            }
+        }
     }
 
     /// Every tool but asset catalog compilation (AssetKit) fails with a message naming it; hosts
