@@ -140,6 +140,20 @@ private func plan(_ arguments: [String], environment: [String: String] = [:]) as
     #expect(manifest.contains(".swiftLanguageMode(.v6)"))
     #expect(manifest.contains("\"-lz\""))
     #expect(manifest.contains("platforms: [.macOS(\"15.0\")]"))
+    let dependencyInfo = "/dd/Build/Intermediates.noindex/Fixture.build/Debug/App.build/My App_dependency_info.dat"
+    #expect(manifest.contains("\"-dependency_info\", \"-Xlinker\", \"\(dependencyInfo)\""))
     #expect(XcodeBuildPackage.linkPath(for: URL(fileURLWithPath: "/a/b/c.swift"), projectDirectory: URL(fileURLWithPath: "/a/p"))
         == "__/b/c.swift")
+}
+
+@Test func findsModulesThatRecordConstValues() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent("xtool-constvalues-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: directory) }
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    try Data("[]\n".utf8).write(to: directory.appendingPathComponent("a.swift.swiftconstvalues"))
+    #expect(XcodeBuildDriver.constValueFiles(in: directory).recorded == false)
+    try Data(#"[{"typeName": "Kit.Intent"}]"#.utf8).write(to: directory.appendingPathComponent("b.swift.swiftconstvalues"))
+    let (files, recorded) = XcodeBuildDriver.constValueFiles(in: directory)
+    #expect(recorded)
+    #expect(files.map(\.lastPathComponent) == ["a.swift.swiftconstvalues", "b.swift.swiftconstvalues"])
 }

@@ -82,22 +82,24 @@ public struct AppIntentsMetadataRequest: Sendable {
     public var deploymentTarget: String
     /// The versioned target triple, e.g. `arm64-apple-macos26.0`.
     public var targetTriple: String
-    /// The linked product executable.
+    /// The linked product executable, or for a module's own metadata, one of its object files.
     public var binary: URL
     public var sourceFiles: [URL]
     /// `.swiftconstvalues` files emitted while compiling `sourceFiles` with `-emit-const-values`.
     public var constValueFiles: [URL]
     /// `extract.actionsdata` files of the modules the product links.
     public var dependencyMetadataFiles: [URL]
-    /// The product's resources directory; receives `Metadata.appintents`.
+    /// The product's resources directory, or a module's `<module>.appintents`; receives `Metadata.appintents`.
     public var outputDirectory: URL
     /// Scratch space for intermediate files.
     public var temporaryDirectory: URL
+    /// The linker's `-dependency_info` output for `binary`, which tells whether the product links AppIntents.
+    public var linkerDependencyInfo: URL?
 
     public init(
         moduleName: String, bundleIdentifier: String, platform: XcodeBuildDestination.Platform, deploymentTarget: String,
         targetTriple: String, binary: URL, sourceFiles: [URL], constValueFiles: [URL], dependencyMetadataFiles: [URL],
-        outputDirectory: URL, temporaryDirectory: URL
+        outputDirectory: URL, temporaryDirectory: URL, linkerDependencyInfo: URL? = nil
     ) {
         self.moduleName = moduleName
         self.bundleIdentifier = bundleIdentifier
@@ -110,6 +112,7 @@ public struct AppIntentsMetadataRequest: Sendable {
         self.dependencyMetadataFiles = dependencyMetadataFiles
         self.outputDirectory = outputDirectory
         self.temporaryDirectory = temporaryDirectory
+        self.linkerDependencyInfo = linkerDependencyInfo
     }
 }
 
@@ -263,16 +266,19 @@ extension XcodeBuildTools {
             "--output", request.outputDirectory.path,
             "--target-triple", request.targetTriple,
             "--binary-file", request.binary.path,
-            "--dependency-file", request.temporaryDirectory.appendingPathComponent("dependency_info.dat").path,
+            "--dependency-file",
+            (request.linkerDependencyInfo ?? request.temporaryDirectory.appendingPathComponent("dependency_info.dat")).path,
             "--stringsdata-file", request.temporaryDirectory.appendingPathComponent("ExtractedAppShortcutsMetadata.stringsdata").path,
             "--source-file-list", try list("SwiftFileList", request.sourceFiles),
-            "--metadata-file-list", try list("DependencyMetadataFileList", request.dependencyMetadataFiles),
-            "--static-metadata-file-list", try list("DependencyStaticMetadataFileList", []),
+            "--metadata-file-list", try list("DependencyMetadataFileList", []),
+            "--static-metadata-file-list", try list("DependencyStaticMetadataFileList", request.dependencyMetadataFiles),
             "--swift-const-vals-list", try list("SwiftConstValuesFileList", request.constValueFiles),
             "--compile-time-extraction", "--deployment-aware-processing", "--validate-assistant-intents",
             "--no-app-shortcuts-localization",
         ]
         if let build = sdk.xcodeBuild { arguments.insert(contentsOf: ["--xcode-version", build], at: 9) }
+        // As Xcode does for a module's own metadata, which the processor otherwise skips.
+        if request.binary.pathExtension == "o" { arguments.append("--force") }
         try await xcrun(arguments)
     }
 }

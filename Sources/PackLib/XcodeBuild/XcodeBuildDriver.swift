@@ -11,7 +11,7 @@ public struct XcodeBuildDriver: Sendable {
     public var plan: XcodeBuildPlan
     public var options: XcodeBuildOptions
 
-    @Dependency(\.xcodeBuildTools) private var tools
+    @Dependency(\.xcodeBuildTools) var tools
 
     public init(plan: XcodeBuildPlan, options: XcodeBuildOptions) {
         self.plan = plan
@@ -63,6 +63,7 @@ public struct XcodeBuildDriver: Sendable {
         if options.quiet { arguments.append("--quiet") }
         if options.disableAutomaticPackageResolution { arguments.append("--disable-automatic-resolution") }
         arguments += try await tools.swiftPluginFlags(plan.platform).flatMap { ["-Xswiftc", $0] }
+        arguments += try constValueFlags().flatMap { ["-Xswiftc", $0] }
 
         let binDirectory = scratchDirectory.appendingPathComponent("\(triple)/\(plan.isDebug ? "debug" : "release")")
         if plan.platform == .macOS {
@@ -82,8 +83,11 @@ public struct XcodeBuildDriver: Sendable {
             try await swiftPM(settings, tool: "build", arguments)
         }
 
+        let packageModules = targets.reduce(into: Set<String>()) { $0.formUnion(linkedModules($1, binDirectory: binDirectory)) }
+            .subtracting(targets.map(\.module))
+        let intents = try await extractModuleAppIntents(packageModules, binDirectory: binDirectory)
         for target in targets {
-            try await assemble(target, binDirectory: binDirectory)
+            try await assemble(target, binDirectory: binDirectory, moduleAppIntents: intents)
         }
     }
 
@@ -210,7 +214,9 @@ public struct XcodeBuildDriver: Sendable {
         }
     }
 
-    private func assemble(_ target: XcodeBuildPackage.Target, binDirectory: URL) async throws {
+    private func assemble(
+        _ target: XcodeBuildPackage.Target, binDirectory: URL, moduleAppIntents: [String: URL]
+    ) async throws {
         let settings = target.settings
         let products = URL(fileURLWithPath: settings.value("TARGET_BUILD_DIR"), isDirectory: true)
         let executable = products.appendingPathComponent(settings.value("EXECUTABLE_PATH"))
@@ -237,6 +243,7 @@ public struct XcodeBuildDriver: Sendable {
         try writeBundleFiles(target, products: products, additions: plistAdditions)
         if target.plan.kind.isBundle {
             try copyPackageResources(target, binDirectory: binDirectory, products: products)
+            try await extractAppIntents(target, binDirectory: binDirectory, products: products, moduleAppIntents: moduleAppIntents)
             if target.plan.kind == .application {
                 try embedPackageLibraries(executable: executable, binDirectory: binDirectory,
                                           frameworks: products.appendingPathComponent(settings.value("FRAMEWORKS_FOLDER_PATH")))
@@ -357,11 +364,7 @@ public struct XcodeBuildDriver: Sendable {
 
     /// The resource bundles of the SwiftPM modules linked into the product.
     private func copyPackageResources(_ target: XcodeBuildPackage.Target, binDirectory: URL, products: URL) throws {
-        let list = binDirectory.appendingPathComponent("\(target.productName).product/Objects.LinkFileList")
-        guard let objects = try? String(contentsOf: list, encoding: .utf8) else { return }
-        let modules = Set(objects.split(whereSeparator: \.isNewline).compactMap { line in
-            line.split(separator: "/").first { $0.hasSuffix(".build") }.map { String($0.dropLast(".build".count)) }
-        })
+        let modules = linkedModules(target, binDirectory: binDirectory)
         let resources = products.appendingPathComponent(target.settings.value("UNLOCALIZED_RESOURCES_FOLDER_PATH"))
         let bundles = ((try? FileManager.default.contentsOfDirectory(atPath: binDirectory.path)) ?? [])
             .filter { $0.hasSuffix(".bundle") }
@@ -373,6 +376,15 @@ public struct XcodeBuildDriver: Sendable {
                                       to: resources.appendingPathComponent(bundle))
             }
         }
+    }
+
+    /// The SwiftPM modules whose objects SwiftPM links into the product.
+    func linkedModules(_ target: XcodeBuildPackage.Target, binDirectory: URL) -> Set<String> {
+        let list = binDirectory.appendingPathComponent("\(target.productName).product/Objects.LinkFileList")
+        guard let objects = try? String(contentsOf: list, encoding: .utf8) else { return [] }
+        return Set(objects.split(whereSeparator: \.isNewline).compactMap { line in
+            line.split(separator: "/").first { $0.hasSuffix(".build") }.map { String($0.dropLast(".build".count)) }
+        })
     }
 
     /// SwiftPM writes resource bundles as plain directories; Xcode gives them a bundle layout and Info.plist.

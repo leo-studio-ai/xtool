@@ -367,6 +367,7 @@ extension XcodeBuildPlan {
         if platform != .macOS {
             values["TARGETED_DEVICE_FAMILY"] = "1"
         }
+        values.merge(Self.constValueDefaults) { $1 }
         if let wrapperExtension = kind.wrapperExtension {
             values.merge(Self.bundleDefaults) { $1 }
             values["PRODUCT_BUNDLE_PACKAGE_TYPE"] = kind.packageType
@@ -397,6 +398,17 @@ extension XcodeBuildPlan {
         }
         return XcodeSettings.Level(name: "defaults", values: values)
     }
+
+    /// Xcode emits the compile-time values of these protocols' conformances for App Intents metadata.
+    private static let constValueDefaults = [
+        "SWIFT_ENABLE_EMIT_CONST_VALUES": "YES",
+        "SWIFT_EMIT_CONST_VALUE_PROTOCOLS": """
+        AnyResolverProviding AppEntity AppEnum AppExtension AppIntent AppIntentsPackage AppShortcutProviding \
+        AppShortcutsProvider AppUnionValue AppUnionValueCasesProviding DynamicOptionsProvider EntityQuery \
+        ExtensionPointDefining IntentValueQuery Resolver TransientEntity _AssistantIntentsProvider \
+        _GenerativeFunctionExtractable _IntentValueRepresentable
+        """,
+    ]
 
     /// The layout of `com.apple.package-type.wrapper` products; `SHALLOW_BUNDLE` selects iOS's flat layout.
     private static let bundleDefaults = [

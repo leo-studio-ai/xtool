@@ -269,7 +269,14 @@ struct XcodeBuildPackage {
         if target.plan.kind == .dynamicLibrary {
             flags += ["-Xlinker", "-install_name", "-Xlinker", settings.value("LD_DYLIB_INSTALL_NAME")]
         }
+        flags += ["-Xlinker", "-dependency_info", "-Xlinker", Self.linkerDependencyInfo(settings).path]
         return flags
+    }
+
+    /// The linker's record of its inputs; App Intents extraction reads it to see whether AppIntents is linked.
+    static func linkerDependencyInfo(_ settings: XcodeSettings) -> URL {
+        URL(fileURLWithPath: settings.value("TARGET_TEMP_DIR"))
+            .appendingPathComponent("\(settings.value("PRODUCT_NAME"))_dependency_info.dat")
     }
 
     /// `OTHER_LDFLAGS` are written for clang; the Swift driver only understands a few of them directly.
