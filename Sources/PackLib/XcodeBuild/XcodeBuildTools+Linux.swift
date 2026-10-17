@@ -7,11 +7,11 @@ extension XcodeBuildTools {
     /// Tools for hosts without Xcode, backed by xtool's Darwin SDK.
     ///
     /// `#Preview` needs no flags: the SDK installs OpenAppleMacros as each platform's
-    /// `swift-plugin-server`. Asset catalogs stay unavailable here.
+    /// `swift-plugin-server`. Asset catalogs compile through AssetKit.
     static func darwinSDK(_ sdk: DarwinSDK) -> XcodeBuildTools {
         let bundle = sdk.bundle
         return XcodeBuildTools(
-            compileAssetCatalogs: unavailable.compileAssetCatalogs,
+            compileAssetCatalogs: compileAssetCatalogsWithAssetKit,
             extractAppIntentsMetadata: { request in
                 try AppIntentsMetadata.process(
                     constValueFiles: request.constValueFiles,

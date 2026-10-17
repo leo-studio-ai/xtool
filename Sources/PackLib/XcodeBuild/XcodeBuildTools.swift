@@ -147,7 +147,7 @@ extension XcodeBuildTools: DependencyKey {
         #if os(macOS)
         .xcode
         #else
-        .unavailable
+        (try? DarwinSDK.current()).flatMap { $0 }.map(XcodeBuildTools.darwinSDK) ?? .unavailable
         #endif
     }
 
