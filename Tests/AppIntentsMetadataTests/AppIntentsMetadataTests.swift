@@ -33,6 +33,35 @@ struct AppIntentsMetadataTests {
         #expect(try canonical(#require(output)) == canonical(expected))
     }
 
+    @Test func acceptsXcodeArguments() throws {
+        let work = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: work) }
+        try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
+        let constValuesList = work.appendingPathComponent("IntentKit.SwiftConstValuesFileList")
+        try Self.fixtures.appendingPathComponent("package/Intents.swiftconstvalues").path
+            .write(to: constValuesList, atomically: true, encoding: .utf8)
+        let emptyList = work.appendingPathComponent("empty")
+        try Data().write(to: emptyList)
+
+        // Abbreviated from Xcode 26.6's invocation for the package fixture.
+        let wrote = try AppIntentsMetadata.run(arguments: [
+            "--toolchain-dir", "/unused", "--module-name", "IntentKit", "--sdk-root", "/unused",
+            "--xcode-version", "17F113", "--platform-family", "macOS", "--deployment-target", "26.0",
+            "--bundle-identifier", "kit.IntentKit", "--output", work.appendingPathComponent("IntentKit.appintents").path,
+            "--target-triple", "arm64-apple-macos26.0", "--binary-file", "/unused",
+            "--metadata-file-list", emptyList.path, "--static-metadata-file-list", emptyList.path,
+            "--swift-const-vals-list", constValuesList.path,
+            "--force", "--compile-time-extraction", "--deployment-aware-processing",
+            "--validate-assistant-intents", "--no-app-shortcuts-localization",
+        ])
+
+        #expect(wrote)
+        let metadata = work.appendingPathComponent("IntentKit.appintents/Metadata.appintents")
+        let expected = try Data(contentsOf: Self.fixtures.appendingPathComponent("package/expected.actionsdata"))
+        #expect(try canonical(Data(contentsOf: metadata.appendingPathComponent("extract.actionsdata"))) == canonical(expected))
+        #expect(FileManager.default.fileExists(atPath: metadata.appendingPathComponent("version.json").path))
+    }
+
     @Test func versionFileMatchesXcode() throws {
         let expected = try Data(contentsOf: Self.fixtures.appendingPathComponent("app-direct/expected-version.json"))
         #expect(AppIntentsMetadata.versionFile(toolsVersion: "17F113") == expected)
