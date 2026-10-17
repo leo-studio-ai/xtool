@@ -86,6 +86,9 @@ let package = Package(
 
         // NB: this should only be imported from XcodeProjects
         .package(url: "https://github.com/tuist/XcodeProj.git", from: "9.17.5"),
+
+        // TEMPORARY: local checkout of AssetKit's integration/xtool branch until it is released.
+        .package(path: "../AssetKit"),
     ],
     targets: [
         .target(
@@ -204,6 +207,7 @@ let package = Package(
                 .product(name: "Superutils", package: "xtool-core"),
                 .product(name: "Yams", package: "Yams"),
                 .product(name: "XcodeProjectFormat", package: "xcode-project-format"),
+                .product(name: "AssetKit", package: "AssetKit"),
             ],
             swiftSettings: swiftSettings,
         ),
