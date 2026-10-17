@@ -26,12 +26,14 @@ let xcodeProjectFixture = URL(fileURLWithPath: #filePath).deletingLastPathCompon
 
     var sources: [String] = []
     var resources: [(String, Bool, [String])] = []
+    var variantPaths: [String] = []
     var embedded: [(String?, UInt, String)] = []
     var scripts: [XcodeProjectDescription.ShellScript] = []
     for phase in app.buildPhases {
         switch phase {
         case .sources(let files): sources += files.compactMap { $0.reference?.location.path }
         case .resources(let files):
+            variantPaths += files.flatMap { $0.reference?.variants.map(\.location.path) ?? [] }
             resources += files.compactMap { file in
                 file.reference.map { ($0.location.path, $0.isFolderReference, $0.variants.map(\.region)) }
             }
@@ -44,6 +46,7 @@ let xcodeProjectFixture = URL(fileURLWithPath: #filePath).deletingLastPathCompon
     #expect(resources.map(\.0).sorted() == [root + "/Assets", root + "/Resources/Localizable.strings"])
     #expect(resources.first { $0.0.hasSuffix("Assets") }?.1 == true)
     #expect(resources.first { $0.0.hasSuffix("strings") }?.2 == ["en"])
+    #expect(variantPaths == [root + "/Resources/en.lproj/Localizable.strings"])
     #expect(embedded.count == 1)
     #expect(embedded.first?.0 == "Service")
     #expect(embedded.first?.1 == 16)

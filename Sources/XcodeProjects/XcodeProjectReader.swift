@@ -398,7 +398,10 @@ private struct PathResolver {
             guard let parent = element.parent else {
                 return .absolute(try element.fullPath(sourceRoot: sourceRoot) ?? join(sourceRoot, path))
             }
-            switch try location(of: parent) {
+            // A variant group's children are relative to the variant group's own parent.
+            let base = try parent is PBXVariantGroup
+                ? parent.parent.map(location(of:)) ?? .absolute(sourceRoot) : location(of: parent)
+            switch base {
             case .absolute(let base): return .absolute(join(base, element is PBXVariantGroup ? element.name ?? "" : path))
             case .setting(let name, let base): return .setting(name, path: join(base, path))
             }
