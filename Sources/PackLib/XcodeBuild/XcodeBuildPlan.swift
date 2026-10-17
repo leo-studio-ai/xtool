@@ -15,6 +15,8 @@ public struct XcodeBuildPlan: Sendable {
     public var sdk: SDKDescription
     /// Dependencies come before their dependents.
     public var targets: [Target]
+    /// `-xcconfig` and command-line settings, which apply to package targets too.
+    public var overrides: [XcodeSettings.Level] = []
 
     public struct Target: Sendable {
         public var description: XcodeProjectDescription.Target
@@ -229,9 +231,10 @@ extension XcodeBuildPlan {
             architecture: arch ?? hostArchitecture, derivedData: derivedData,
             sdk: try await tools.sdk(platform), targets: []
         )
-        let overrides = try options.xcconfig.map {
-            try XCConfig.level(contentsOf: URL(fileURLWithPath: $0, relativeTo: inputs.workingDirectory))
-        }
+        plan.overrides = try options.xcconfig.map {
+            [try XCConfig.level(contentsOf: URL(fileURLWithPath: $0, relativeTo: inputs.workingDirectory))]
+        } ?? []
+        plan.overrides.append(XcodeSettings.Level(name: "command line", values: options.overrideValues))
         for description in descriptions {
             let kind = try ProductKind(productType: description.productType, target: description.name)
             guard kind.isBuilt else { continue }
@@ -241,8 +244,7 @@ extension XcodeBuildPlan {
             ]
             levels += try projectLevels(project: project, target: description, configuration: configuration)
             levels.append(plan.sdkLevel)
-            if let overrides { levels.append(overrides) }
-            levels.append(XcodeSettings.Level(name: "command line", values: options.overrideValues))
+            levels += plan.overrides
             plan.targets.append(Target(
                 description: description, kind: kind,
                 settings: XcodeSettings(levels: levels, conditionValues: [

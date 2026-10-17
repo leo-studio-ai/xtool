@@ -426,11 +426,11 @@ public struct XcodeBuildDriver: Sendable {
         let package = name.hasSuffix("_\(module)") ? String(name.dropLast(module.count + 1)) : name
         let contents = plan.platform == .macOS ? destination.appendingPathComponent("Contents") : destination
         try FileSync.copy(source, to: plan.platform == .macOS ? contents.appendingPathComponent("Resources") : contents)
-        // Like Xcode, the bundle carries its package's deployment target.
+        // Like Xcode, the bundle carries its package's deployment target and the overriding settings.
         let settings = XcodeSettings(levels: [.init(name: "bundle", values: [
             plan.platform.deploymentTargetSettingName: deploymentTargets[module] ?? plan.deploymentTarget,
             "TARGETED_DEVICE_FAMILY": "1,2",
-        ])])
+        ])] + plan.overrides)
         var info = XcodeBuildInfoPlist.xcodeKeys(settings: settings, plan: plan)
         info.merge([
             "CFBundleDevelopmentRegion": plan.project.developmentRegion ?? "en",
@@ -439,6 +439,10 @@ public struct XcodeBuildDriver: Sendable {
             "CFBundleName": name,
             "CFBundlePackageType": "BNDL",
         ]) { $1 }
+        for (key, setting) in [("CFBundleShortVersionString", "MARKETING_VERSION"), ("CFBundleVersion", "CURRENT_PROJECT_VERSION")]
+        where !settings.value(setting).isEmpty {
+            info[key] = settings.value(setting)
+        }
         try PropertyListSerialization.data(fromPropertyList: info, format: plan.platform == .macOS ? .xml : .binary, options: 0)
             .writeIfChanged(to: contents.appendingPathComponent("Info.plist"))
     }
