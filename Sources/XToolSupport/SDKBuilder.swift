@@ -178,7 +178,7 @@ struct SDKBuilder {
                 "path": "ld64.lld"
             },
             "librarian": {
-                "path": "llvm-lib"
+                "path": "libtool"
             },
             "swiftCompiler": {
                 "extraCLIOptions": [
@@ -292,6 +292,11 @@ struct SDKBuilder {
         try FileManager.default.moveItem(
             at: toolsetDir.appending(path: "bin/libtool"),
             to: toolsetDir.appending(path: "bin/llvm-lib")
+        )
+        // SwiftPM's native backend passes libtool's arguments (`-static -o`) only to a librarian named
+        // libtool; any other name gets ar's (`crs`), which this libtool rejects.
+        try FileManager.default.createSymbolicLink(
+            atPath: toolsetDir.appending(path: "bin/libtool").path, withDestinationPath: "llvm-lib"
         )
 
         let ld64 = toolsetDir.appending(path: "bin/ld64.lld")
