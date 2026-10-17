@@ -368,14 +368,36 @@ public struct XcodeBuildDriver: Sendable {
         let resources = products.appendingPathComponent(target.settings.value("UNLOCALIZED_RESOURCES_FOLDER_PATH"))
         let bundles = ((try? FileManager.default.contentsOfDirectory(atPath: binDirectory.path)) ?? [])
             .filter { $0.hasSuffix(".bundle") }
+        guard !bundles.isEmpty else { return }
+        let description = try? Data(contentsOf: binDirectory.appendingPathComponent("description.json"))
+        let deploymentTargets = (description.flatMap { try? Self.deploymentTargets(description: $0) }) ?? [:]
         for module in modules.sorted() {
             let accessor = binDirectory.appendingPathComponent("\(module).build/DerivedSources/resource_bundle_accessor.swift")
             guard let source = try? String(contentsOf: accessor, encoding: .utf8) else { continue }
             for bundle in bundles where source.contains(String(reflecting: bundle)) {
                 try copyPackageBundle(binDirectory.appendingPathComponent(bundle), module: module,
-                                      to: resources.appendingPathComponent(bundle))
+                                      deploymentTargets: deploymentTargets, to: resources.appendingPathComponent(bundle))
             }
         }
+    }
+
+    /// Each Swift module's deployment target, from the `-target` SwiftPM compiles it with (`description.json`).
+    static func deploymentTargets(description: Data) throws -> [String: String] {
+        struct Description: Decodable {
+            struct Command: Decodable {
+                var moduleName: String
+                var otherArguments: [String]
+            }
+            var swiftCommands: [String: Command]
+        }
+        var result: [String: String] = [:]
+        for command in try JSONDecoder().decode(Description.self, from: description).swiftCommands.values {
+            let arguments = command.otherArguments
+            guard let index = arguments.firstIndex(of: "-target"), index + 1 < arguments.count else { continue }
+            let os = arguments[index + 1].split(separator: "-").dropFirst(2).first ?? ""
+            result[command.moduleName] = String(os.drop { $0.isLetter })
+        }
+        return result
     }
 
     /// The SwiftPM modules whose objects SwiftPM links into the product.
@@ -388,13 +410,17 @@ public struct XcodeBuildDriver: Sendable {
     }
 
     /// SwiftPM writes resource bundles as plain directories; Xcode gives them a bundle layout and Info.plist.
-    private func copyPackageBundle(_ source: URL, module: String, to destination: URL) throws {
+    private func copyPackageBundle(
+        _ source: URL, module: String, deploymentTargets: [String: String], to destination: URL
+    ) throws {
         let name = source.deletingPathExtension().lastPathComponent
         let package = name.hasSuffix("_\(module)") ? String(name.dropLast(module.count + 1)) : name
         let contents = plan.platform == .macOS ? destination.appendingPathComponent("Contents") : destination
         try FileSync.copy(source, to: plan.platform == .macOS ? contents.appendingPathComponent("Resources") : contents)
+        // Like Xcode, the bundle carries its package's deployment target.
         let settings = XcodeSettings(levels: [.init(name: "bundle", values: [
-            plan.platform.deploymentTargetSettingName: plan.deploymentTarget,
+            plan.platform.deploymentTargetSettingName: deploymentTargets[module] ?? plan.deploymentTarget,
+            "TARGETED_DEVICE_FAMILY": "1,2",
         ])])
         var info = XcodeBuildInfoPlist.xcodeKeys(settings: settings, plan: plan)
         info.merge([

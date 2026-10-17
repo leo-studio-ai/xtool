@@ -158,6 +158,16 @@ private func plan(_ arguments: [String], environment: [String: String] = [:]) as
     #expect(files.map(\.lastPathComponent) == ["a.swift.swiftconstvalues", "b.swift.swiftconstvalues"])
 }
 
+@Test func readsPackageDeploymentTargetsFromSwiftPM() throws {
+    let description = Data("""
+    {"swiftCommands": {
+      "C.Sharing.module": {"moduleName": "Sharing", "otherArguments": ["-target", "arm64-apple-macosx10.15", "-g"]},
+      "C.Kit.module": {"moduleName": "Kit", "otherArguments": ["-target", "arm64-apple-ios16.0-simulator"]}
+    }}
+    """.utf8)
+    #expect(try XcodeBuildDriver.deploymentTargets(description: description) == ["Sharing": "10.15", "Kit": "16.0"])
+}
+
 @Test func canonicalizesPathsThroughSymlinks() throws {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent("xtool-canonical-\(UUID().uuidString)")
     defer { try? FileManager.default.removeItem(at: root) }
