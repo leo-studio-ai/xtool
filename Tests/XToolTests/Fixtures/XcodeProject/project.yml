@@ -1,0 +1,53 @@
+name: Fixture
+options:
+  bundleIdPrefix: org.example
+packages:
+  Kit:
+    path: Kit
+configFiles:
+  Debug: Base.xcconfig
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+  configs:
+    Debug:
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG
+targets:
+  App:
+    type: application
+    platform: macOS
+    deploymentTarget: "15.0"
+    sources:
+      - Sources/App
+      - path: Assets
+        type: folder
+        buildPhase: resources
+      - path: Resources
+    settings:
+      base:
+        PRODUCT_NAME: "My App"
+        OTHER_LDFLAGS: "$(inherited) -lz"
+    preBuildScripts:
+      - name: Stamp
+        script: echo stamp > "$DERIVED_FILE_DIR/stamp"
+        outputFiles:
+          - $(DERIVED_FILE_DIR)/stamp
+    dependencies:
+      - package: Kit
+      - target: Service
+        embed: true
+  Service:
+    type: xpc-service
+    platform: macOS
+    deploymentTarget: "15.0"
+    sources: [Service]
+    settings:
+      base:
+        EXECUTABLE_NAME: service-bin
+schemes:
+  App:
+    build:
+      targets:
+        App: all
+    run:
+      config: Debug

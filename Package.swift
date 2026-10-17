@@ -170,6 +170,7 @@ let package = Package(
                 .product(name: "X509", package: "swift-certificates"),
                 "XcodeProjects",
             ],
+            exclude: ["Fixtures"],
             swiftSettings: swiftSettings,
         ),
         .target(
