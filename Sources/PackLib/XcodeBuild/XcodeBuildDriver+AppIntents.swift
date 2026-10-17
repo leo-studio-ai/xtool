@@ -45,6 +45,8 @@ extension XcodeBuildDriver {
                     sourceFiles: Self.sourceFiles(in: directory), constValueFiles: constValues, dependencyMetadataFiles: [],
                     outputDirectory: output, temporaryDirectory: intermediates.appendingPathComponent("AppIntents/\(module).tmp")
                 ))
+                // Tools that find nothing to extract may not create the directory.
+                try manager.createDirectory(at: stamp.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try Data().write(to: stamp)
             }
             let metadata = output.appendingPathComponent("Metadata.appintents/extract.actionsdata")
@@ -82,6 +84,7 @@ extension XcodeBuildDriver {
             outputDirectory: resources, temporaryDirectory: temporary,
             linkerDependencyInfo: XcodeBuildPackage.linkerDependencyInfo(settings)
         ))
+        try FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: true)
         try Data().write(to: stamp)
     }
 
