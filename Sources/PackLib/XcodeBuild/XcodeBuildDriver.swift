@@ -58,7 +58,8 @@ public struct XcodeBuildDriver: Sendable {
             for script in shellScripts(target, beforeSources: true) { try await run(script, target: target) }
         }
 
-        var arguments = ["--scratch-path", scratchDirectory.path]
+        // Xcode's products find their libraries through LD_RUNPATH_SEARCH_PATHS only, not `@loader_path`.
+        var arguments = ["--scratch-path", scratchDirectory.path, "--disable-local-rpath"]
         if let jobs = options.jobs { arguments += ["--jobs", String(jobs)] }
         if options.quiet { arguments.append("--quiet") }
         if options.disableAutomaticPackageResolution { arguments.append("--disable-automatic-resolution") }
