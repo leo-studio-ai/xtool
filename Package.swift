@@ -212,6 +212,16 @@ let package = Package(
             ],
             swiftSettings: swiftSettings,
         ),
+        .target(
+            name: "AppIntentsMetadata",
+            swiftSettings: swiftSettings,
+        ),
+        .testTarget(
+            name: "AppIntentsMetadataTests",
+            dependencies: ["AppIntentsMetadata"],
+            exclude: ["Fixtures"],
+            swiftSettings: swiftSettings,
+        ),
         .executableTarget(
             name: "xtool",
             dependencies: [
