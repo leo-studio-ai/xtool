@@ -173,6 +173,18 @@ private func plan(_ arguments: [String], environment: [String: String] = [:]) as
     #expect(try XcodeBuildDriver.deploymentTargets(description: description) == ["Sharing": "10.15", "Kit": "16.0"])
 }
 
+/// SwiftPM compiles each package for its declared minimum only while the triple carries no OS
+/// version; a versioned `--triple` would apply the app's deployment target to every package.
+@Test func leavesPackageDeploymentTargetsToSwiftPM() async throws {
+    for destination in ["platform=macOS", "generic/platform=iOS Simulator"] {
+        let arguments = ["-scheme", "App", "-destination", destination]
+        let driver = XcodeBuildDriver(plan: try await plan(arguments), options: try XcodeBuildOptions(arguments: arguments))
+        #expect(try TargetTriple(driver.triple).deploymentTarget == nil)
+        let settings = try await BuildSettings(configuration: .debug, triple: driver.triple, buildSystem: .swiftPM)
+        #expect(!settings.sdkOptions.contains("--triple"))
+    }
+}
+
 @Test func canonicalizesPathsThroughSymlinks() throws {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent("xtool-canonical-\(UUID().uuidString)")
     defer { try? FileManager.default.removeItem(at: root) }
