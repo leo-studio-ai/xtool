@@ -25,7 +25,7 @@ done
 # platform's swift-plugin-server.
 build_preview() { build arm64-apple-macosx --target PreviewSample; }
 build_preview
-echo "compiled #Preview for macOS"
+echo "compiled #Preview, @Entry and @Observable for macOS"
 
 plugins=/root/.swiftpm/swift-sdks/darwin.artifactbundle/Developer/Platforms/MacOSX.platform/Developer/usr/lib/swift/host/plugins
 mv "$plugins" "$plugins.off"
