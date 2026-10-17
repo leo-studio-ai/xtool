@@ -27,7 +27,7 @@ extension XcodeBuildTools {
                     output: .string(limit: .max), error: .string(limit: .max)
                 )
                 guard result.terminationStatus.isSuccess else {
-                    throw StringError("dsymutil failed: \(result.standardError ?? "")\(result.standardOutput ?? "")")
+                    throw StringError("dsymutil failed: \(result.standardError)\(result.standardOutput)")
                 }
             },
             createUniversalBinary: { inputs, output in try UniversalBinary.create(inputs: inputs, output: output) },
