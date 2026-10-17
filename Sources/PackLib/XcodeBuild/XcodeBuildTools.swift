@@ -160,7 +160,8 @@ extension XcodeBuildTools: DependencyKey {
         defer { try? FileManager.default.removeItem(at: catalog.deletingLastPathComponent()) }
         try mergeAssetCatalogs(request.catalogs, appIconName: request.appIconName, into: catalog)
         let compiler = XCAssetCompiler(
-            platform: request.platform == .macOS ? .macOS : .iOS, deploymentTarget: request.deploymentTarget
+            platform: request.platform == .macOS ? .macOS : .iOS, deploymentTarget: request.deploymentTarget,
+            targetDevices: Set(request.targetDevices.compactMap { ["iphone": .iphone, "ipad": .ipad][$0] })
         )
         let result = try await compiler.compile(catalog: catalog)
         try FileManager.default.createDirectory(at: request.outputDirectory, withIntermediateDirectories: true)

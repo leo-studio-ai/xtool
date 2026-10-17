@@ -248,3 +248,32 @@ private func plan(_ arguments: [String], environment: [String: String] = [:]) as
     let info = try #require(try PropertyListSerialization.propertyList(from: partial, format: nil) as? [String: Any])
     #expect(info.isEmpty)
 }
+
+@Test func compilesOnlyTargetedDevicesWithAssetKit() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("xtool-devices-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let icon = root.appendingPathComponent("Assets.xcassets/AppIcon.appiconset")
+    try FileManager.default.createDirectory(at: icon, withIntermediateDirectories: true)
+    try Data(#"{"info":{"author":"xcode","version":1}}"#.utf8)
+        .write(to: root.appendingPathComponent("Assets.xcassets/Contents.json"))
+    // Xcode's single-size icon, which keys iPhone and iPad renditions.
+    try Data(#"""
+    {"images":[{"filename":"icon.png","idiom":"universal","platform":"ios","size":"1024x1024"}],
+    "info":{"author":"xcode","version":1}}
+    """#.utf8).write(to: icon.appendingPathComponent("Contents.json"))
+    let png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+    try #require(Data(base64Encoded: png)).write(to: icon.appendingPathComponent("icon.png"))
+
+    func car(_ devices: [String]) async throws -> Data {
+        let output = root.appendingPathComponent("Resources-\(devices.joined(separator: "-"))")
+        _ = try await XcodeBuildTools.compileAssetCatalogsWithAssetKit(AssetCatalogRequest(
+            catalogs: [root.appendingPathComponent("Assets.xcassets")], platform: .iOSSimulator, deploymentTarget: "17.0",
+            appIconName: "AppIcon", accentColorName: nil, targetDevices: devices, developmentRegion: "en", outputDirectory: output
+        ))
+        return try Data(contentsOf: output.appendingPathComponent("Assets.car"))
+    }
+    let both = try await car(["iphone", "ipad"])
+    let iphone = try await car(["iphone"])
+    #expect(iphone.count < both.count)
+    #expect(try await car(["ipad"]) != iphone)
+}
