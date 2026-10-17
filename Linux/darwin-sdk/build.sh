@@ -3,6 +3,9 @@
 # Runs on macOS, which has the Xcode.app the SDK is extracted from.
 #
 #   Linux/darwin-sdk/build.sh /Applications/Xcode.app [image-tag]
+#
+# SWIFT_VERSION picks the swift image (default: the Dockerfile's), e.g.
+# SWIFT_VERSION=6.3.3 to compile with the Swift that an Xcode release ships.
 set -eu
 
 xcode="$1"
@@ -19,4 +22,5 @@ esac
 rm -rf "$out/darwin.xtoolsdk"
 mkdir -p "$out"
 (cd "$repo" && swift run xtool sdk build "$xcode" "$out" --arch "$arch")
-docker build -f "$repo/Linux/darwin-sdk/Dockerfile" -t "$tag" "$out"
+docker build -f "$repo/Linux/darwin-sdk/Dockerfile" \
+    ${SWIFT_VERSION:+--build-arg SWIFT_VERSION="$SWIFT_VERSION"} -t "$tag" "$out"
