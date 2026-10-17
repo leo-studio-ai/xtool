@@ -93,8 +93,9 @@ enum XcodeBuildInfoPlist {
             keys["LSMinimumSystemVersion"] = deploymentTarget
         } else {
             keys["MinimumOSVersion"] = deploymentTarget
-            keys["UIDeviceFamily"] = settings.value("TARGETED_DEVICE_FAMILY").split(separator: ",")
+            let families = settings.value("TARGETED_DEVICE_FAMILY").split(separator: ",")
                 .compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }
+            if !families.isEmpty { keys["UIDeviceFamily"] = families }
         }
         return keys
     }

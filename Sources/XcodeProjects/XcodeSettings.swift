@@ -133,7 +133,7 @@ public struct XcodeSettings: Sendable {
     }
 
     /// Xcode's condition patterns support `*` wildcards only.
-    static func glob(_ pattern: String, matches value: String) -> Bool {
+    public static func glob(_ pattern: String, matches value: String) -> Bool {
         let parts = pattern.split(separator: "*", omittingEmptySubsequences: false).map(String.init)
         guard parts.count > 1 else { return pattern == value }
         var rest = Substring(value)

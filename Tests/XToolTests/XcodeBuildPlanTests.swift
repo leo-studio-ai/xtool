@@ -113,3 +113,33 @@ private func plan(_ arguments: [String], environment: [String: String] = [:]) as
     #expect(generatedInfo["CFBundleShortVersionString"] as? String == "1.2")
     #expect(generatedInfo["CFBundlePackageType"] as? String == "APPL")
 }
+
+@Test func translatesClangLinkerFlagsForTheSwiftDriver() {
+    #expect(XcodeBuildPackage.driverLinkerFlags([
+        "-framework", "Carbon", "-lstdc++", "-Wl,-dead_strip,-x", "-ObjC", "-weak_framework", "Foo", "-L/opt/lib",
+        "-sectcreate", "__TEXT", "__info", "/tmp/a",
+    ]) == [
+        "-framework", "Carbon", "-lstdc++", "-Xlinker", "-dead_strip", "-Xlinker", "-x", "-Xlinker", "-ObjC",
+        "-Xlinker", "-weak_framework", "-Xlinker", "Foo", "-L/opt/lib",
+        "-Xlinker", "-sectcreate", "-Xlinker", "__TEXT", "-Xlinker", "__info", "-Xlinker", "/tmp/a",
+    ])
+}
+
+@Test func generatesAPackageForTheFixture() async throws {
+    let plan = try await plan(["-scheme", "App"])
+    let targets = try XcodeBuildPackage.targets(plan: plan)
+    #expect(targets.map(\.module) == ["Service", "My_App"])
+    #expect(targets.map(\.language) == [.c, .swift])
+    #expect(targets.allSatisfy { $0.hasMainFile })
+    let manifest = XcodeBuildPackage(plan: plan, productPackages: ["Kit": "Kit"]).manifest(targets: targets)
+    let root = xcodeProjectFixture.standardizedFileURL.path
+    #expect(manifest.contains(".package(path: \"\(root)/Kit\")"))
+    #expect(manifest.contains(".product(name: \"Kit\", package: \"Kit\")"))
+    #expect(manifest.contains(".executable(name: \"My_App\", targets: [\"My_App\"])"))
+    #expect(manifest.contains(".define(\"DEBUG\")"))
+    #expect(manifest.contains(".swiftLanguageMode(.v6)"))
+    #expect(manifest.contains("\"-lz\""))
+    #expect(manifest.contains("platforms: [.macOS(\"15.0\")]"))
+    #expect(XcodeBuildPackage.linkPath(for: URL(fileURLWithPath: "/a/b/c.swift"), projectDirectory: URL(fileURLWithPath: "/a/p"))
+        == "__/b/c.swift")
+}

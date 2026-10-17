@@ -32,6 +32,11 @@ enum SwiftPMResourceAccessor {
     ) throws -> Overlay? {
         let names = bundleNames(for: products)
         guard !names.isEmpty else { return nil }
+        return try overlay(bundleNames: names, in: directory, output: output, requireAll: requireAll)
+    }
+
+    /// The overlay for the accessors of the named bundles; with no names, an overlay that changes nothing.
+    static func overlay(bundleNames names: Set<String>, in directory: URL, output: URL, requireAll: Bool) throws -> Overlay {
         let manager = FileManager.default
         // Keep the backend's spelling (not Foundation's canonicalized /private/var spelling):
         // VFS names must match the compiler's source arguments exactly.
