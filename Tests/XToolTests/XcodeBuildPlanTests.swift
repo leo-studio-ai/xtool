@@ -184,3 +184,13 @@ private func plan(_ arguments: [String], environment: [String: String] = [:]) as
     let canonical = XcodeBuildPlan.canonical(root.appendingPathComponent("link/missing/dd"))
     #expect(canonical.path == String(cString: resolved) + "/real/missing/dd")
 }
+
+@Test func readsLinkedModulesBelowTheBinDirectory() {
+    let bin = URL(fileURLWithPath: "/repo/.build/xcode/scratch/arm64-apple-macosx/debug")
+    let objects = """
+    /repo/.build/xcode/scratch/arm64-apple-macosx/debug/Sharing.build/Shared.swift.o
+    /repo/.build/xcode/scratch/arm64-apple-macosx/debug/Preload.build/__/src/preload.c.o
+    /repo/.build/xcode/scratch/arm64-apple-macosx/debug/libghostty-fat.a
+    """
+    #expect(XcodeBuildDriver.modules(linking: objects, binDirectory: bin) == ["Sharing", "Preload"])
+}

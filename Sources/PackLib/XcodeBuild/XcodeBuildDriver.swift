@@ -404,8 +404,17 @@ public struct XcodeBuildDriver: Sendable {
     func linkedModules(_ target: XcodeBuildPackage.Target, binDirectory: URL) -> Set<String> {
         let list = binDirectory.appendingPathComponent("\(target.productName).product/Objects.LinkFileList")
         guard let objects = try? String(contentsOf: list, encoding: .utf8) else { return [] }
+        return Self.modules(linking: objects, binDirectory: binDirectory)
+    }
+
+    /// The modules of a link file list: the `<module>.build` directory under the bin directory
+    /// holding each object. Paths above the bin directory may contain `.build` directories too.
+    static func modules(linking objects: String, binDirectory: URL) -> Set<String> {
+        let prefix = binDirectory.path + "/"
         return Set(objects.split(whereSeparator: \.isNewline).compactMap { line in
-            line.split(separator: "/").first { $0.hasSuffix(".build") }.map { String($0.dropLast(".build".count)) }
+            guard line.hasPrefix(prefix), let directory = line.dropFirst(prefix.count).split(separator: "/").first,
+                  directory.hasSuffix(".build") else { return nil }
+            return String(directory.dropLast(".build".count))
         })
     }
 
