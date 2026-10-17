@@ -73,14 +73,15 @@ public struct XcodeBuildDriver: Sendable {
         if plan.platform == .macOS {
             // SwiftPM's generated resource accessors look for bundles beside the app bundle on
             // macOS. The same overlay path is passed every time so that no-op builds stay no-ops.
+            // Modules that an earlier, failed build compiled before their accessor's adaptation
+            // existed recompile too.
             let overlay = try accessorOverlay(in: binDirectory)
+            try Self.touch(overlay.changedSources)
             arguments += ["-Xswiftc", "-vfsoverlay", "-Xswiftc", overlay.url.path]
             try await swiftPM(settings, tool: "build", arguments)
             let final = try accessorOverlay(in: binDirectory)
             if !final.changedSources.isEmpty {
-                for source in final.changedSources {
-                    try FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: source.path)
-                }
+                try Self.touch(final.changedSources)
                 try await swiftPM(settings, tool: "build", arguments)
             }
         } else {
@@ -200,6 +201,12 @@ public struct XcodeBuildDriver: Sendable {
         let result = try await Subprocess.run(invocation, output: .currentStandardOutput, error: .currentStandardError)
         guard result.terminationStatus.isSuccess else {
             throw StringError("xcodebuild: error: swift \(tool) failed (\(result.terminationStatus))")
+        }
+    }
+
+    private static func touch(_ sources: [URL]) throws {
+        for source in sources {
+            try FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: source.path)
         }
     }
 
