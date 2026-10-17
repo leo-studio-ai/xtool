@@ -59,7 +59,10 @@ public struct XcodeBuildDriver: Sendable {
         }
 
         // Xcode's products find their libraries through LD_RUNPATH_SEARCH_PATHS only, not `@loader_path`.
-        var arguments = ["--scratch-path", scratchDirectory.path, "--disable-local-rpath"]
+        // Signing is the CODE_SIGNING_ALLOWED step's job, and other hosts have no codesign.
+        var arguments = [
+            "--scratch-path", scratchDirectory.path, "--disable-local-rpath", "--disable-get-task-allow-entitlement",
+        ]
         if let jobs = options.jobs { arguments += ["--jobs", String(jobs)] }
         if options.quiet { arguments.append("--quiet") }
         if options.disableAutomaticPackageResolution { arguments.append("--disable-automatic-resolution") }
