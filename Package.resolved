@@ -1,5 +1,5 @@
 {
-  "originHash" : "305b2dd6ea373fdef035c3d101525142735f1713df68f87e5d2fd1df80aae986",
+  "originHash" : "367e31b6c67287bb70e710a69ea01d06e285cb50ccae6e76fa002f4ad6d61a75",
   "pins" : [
     {
       "identity" : "aexml",
@@ -8,6 +8,14 @@
       "state" : {
         "revision" : "db806756c989760b35108146381535aec231092b",
         "version" : "4.7.0"
+      }
+    },
+    {
+      "identity" : "assetkit",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/leo-studio-ai/AssetKit.git",
+      "state" : {
+        "revision" : "f7f78dfb13155d29f6ee22a6aa32218cae65f0d6"
       }
     },
     {

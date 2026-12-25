@@ -87,8 +87,8 @@ let package = Package(
         // NB: this should only be imported from XcodeProjects
         .package(url: "https://github.com/tuist/XcodeProj.git", from: "9.17.5"),
 
-        // TEMPORARY: local checkout of AssetKit's integration/xtool branch until it is released.
-        .package(path: "../AssetKit"),
+        // TEMPORARY: AssetKit's integration/xtool branch on the leo-studio-ai fork until it is released.
+        .package(url: "https://github.com/leo-studio-ai/AssetKit.git", revision: "f7f78dfb13155d29f6ee22a6aa32218cae65f0d6"),
     ],
     targets: [
         .target(
