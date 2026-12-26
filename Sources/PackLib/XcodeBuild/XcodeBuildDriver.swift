@@ -45,7 +45,16 @@ public struct XcodeBuildDriver: Sendable {
     public func resolvePackageDependencies() async throws {
         let settings = try await prepare()
         // Resolving straight into the checkouts directory leaves Xcode's layout there.
-        try await swiftPM(settings, tool: "package", ["--scratch-path", sourcePackagesDirectory.path, "resolve"])
+        try await swiftPM(settings, tool: "package", ["--scratch-path", sourcePackagesDirectory.path] + resolutionFlags + ["resolve"])
+    }
+
+    /// Xcode's package-resolution options in SwiftPM's spelling. Without `--force-resolved-versions`,
+    /// SwiftPM treats the seeded `Package.resolved` as a hint and moves to newer releases.
+    var resolutionFlags: [String] {
+        var flags: [String] = []
+        if options.onlyUsePackageVersionsFromResolvedFile { flags.append("--force-resolved-versions") }
+        if options.disableAutomaticPackageResolution { flags.append("--disable-automatic-resolution") }
+        return flags
     }
 
     public func build() async throws {
@@ -65,7 +74,7 @@ public struct XcodeBuildDriver: Sendable {
         ]
         if let jobs = options.jobs { arguments += ["--jobs", String(jobs)] }
         if options.quiet { arguments.append("--quiet") }
-        if options.disableAutomaticPackageResolution { arguments.append("--disable-automatic-resolution") }
+        arguments += resolutionFlags
         arguments += try await tools.swiftPluginFlags(plan.platform).flatMap { ["-Xswiftc", $0] }
         arguments += try constValueFlags().flatMap { ["-Xswiftc", $0] }
         arguments += compilationCacheFlags().flatMap { ["-Xswiftc", $0] }

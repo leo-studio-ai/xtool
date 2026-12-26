@@ -289,3 +289,13 @@ private func plan(_ arguments: [String], environment: [String: String] = [:]) as
     #expect(flags.contains("/dd/Build/Intermediates.noindex/xtool/Debug/scratch=/^build"))
     #expect(Array(flags.suffix(2)) == ["-module-cache-path", "/shared/modules"])
 }
+
+@Test func resolvedFileOptionsPinSwiftPM() async throws {
+    let app = try await plan(["-scheme", "App"])
+    let free = try XcodeBuildOptions(arguments: ["-scheme", "App"])
+    #expect(XcodeBuildDriver(plan: app, options: free).resolutionFlags.isEmpty)
+    let pinned = try XcodeBuildOptions(arguments: [
+        "-scheme", "App", "-onlyUsePackageVersionsFromResolvedFile", "-disableAutomaticPackageResolution",
+    ])
+    #expect(XcodeBuildDriver(plan: app, options: pinned).resolutionFlags == ["--force-resolved-versions", "--disable-automatic-resolution"])
+}
