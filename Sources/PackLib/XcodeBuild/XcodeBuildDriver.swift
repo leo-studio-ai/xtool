@@ -68,6 +68,7 @@ public struct XcodeBuildDriver: Sendable {
         if options.disableAutomaticPackageResolution { arguments.append("--disable-automatic-resolution") }
         arguments += try await tools.swiftPluginFlags(plan.platform).flatMap { ["-Xswiftc", $0] }
         arguments += try constValueFlags().flatMap { ["-Xswiftc", $0] }
+        arguments += compilationCacheFlags().flatMap { ["-Xswiftc", $0] }
 
         let binDirectory = scratchDirectory.appendingPathComponent("\(triple)/\(plan.isDebug ? "debug" : "release")")
         if plan.platform == .macOS {

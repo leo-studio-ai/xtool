@@ -277,3 +277,15 @@ private func plan(_ arguments: [String], environment: [String: String] = [:]) as
     #expect(iphone.count < both.count)
     #expect(try await car(["ipad"]) != iphone)
 }
+
+@Test func compilationCachingAddsCacheFlagsOnlyWhenEnabled() async throws {
+    let options = try XcodeBuildOptions(arguments: ["-scheme", "App", "-derivedDataPath", "/dd"])
+    let off = try await plan(["-scheme", "App"])
+    #expect(XcodeBuildDriver(plan: off, options: options).compilationCacheFlags().isEmpty)
+
+    let on = try await plan(["-scheme", "App", "COMPILATION_CACHE_ENABLE_CACHING=YES", "MODULE_CACHE_DIR=/shared/modules"])
+    let flags = XcodeBuildDriver(plan: on, options: options).compilationCacheFlags()
+    #expect(Array(flags.prefix(4)) == ["-explicit-module-build", "-cache-compile-job", "-cas-path", "/dd/CompilationCache.noindex"])
+    #expect(flags.contains("/dd/Build/Intermediates.noindex/xtool/Debug/scratch=/^build"))
+    #expect(Array(flags.suffix(2)) == ["-module-cache-path", "/shared/modules"])
+}
